@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Collect the agent setup and upload the dashboard into the volume of the Coolify service
 # "agents" on VPS 3, which serves it as agents.pleasance.org (tailnet only).
-# Started by agents-publish.path (rules, skills, settings) and agents-publish.timer (nightly).
+# Started by agents-publish.path (rules, skills, settings, zettel) and agents-publish.timer (nightly).
 set -euo pipefail
 here=$(dirname "$(realpath "$0")")
 out=$(mktemp -d)

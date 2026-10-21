@@ -347,7 +347,7 @@ for d in sorted(DEV.iterdir(), key=lambda p: p.name.lower()):
                        "source": str(skill_md).replace(str(HOME), "~"), "uses": skill_usage.get(name, {}).get("usageCount", 0),
                        "lastUsed": None, "changed": iso(skill_md.stat().st_mtime)})
     mcp_file = d / ".mcp.json"
-    if mcp_file.exists():
+    if mcp_file.is_file() and mcp_file.stat().st_size:  # empty placeholder while a sandboxed agent runs there
         for name in read_json(mcp_file).get("mcpServers", {}):
             mcp.append({"name": name, "scope": "project", "where": d.name})
     last_commit = run("git", "log", "-1", "--format=%cI", cwd=d)
@@ -420,6 +420,27 @@ khala = {
     "contributors": re.findall(r"(\w+) \(\[@", contrib_line),
     "recent": [dict(zip(("date", "author", "subject"), l.split("|", 2)))
                for l in run("git", "log", "-8", "--format=%cs|%an|%s", cwd=khala_dir).splitlines()],
+}
+
+# ---------- zettel ----------
+
+ZETTEL = SETUP / "zettel"
+ZLINK = re.compile(r"^- \[([0-9]{8}-[a-z0-9-]+)\]\(\1\.md\):?\s*(.*)$")
+notes = []
+for f in sorted(ZETTEL.glob("[0-9]*.md")):
+    text = f.read_text()
+    head, _, linked = text.partition("\n## Verknüpft")
+    title, _, body = head.partition("\n")
+    notes.append({
+        "id": f.stem,
+        "title": title.lstrip("# ").strip(),
+        "body": body.strip(),
+        "links": [m.groups() for line in linked.splitlines() if (m := ZLINK.match(line.strip()))],
+    })
+zettel = {
+    "notes": notes,
+    "register": [{"label": l, "id": i} for l, i in
+                 re.findall(r"^- (.+?): \[([0-9]{8}-[a-z0-9-]+)\]", (ZETTEL / "README.md").read_text().split("## Register", 1)[-1], re.M)],
 }
 
 # ---------- recent changes ----------
@@ -498,6 +519,7 @@ print(json.dumps({
     "reviewRepos": list(review_repos),
     "automations": automations,
     "khala": khala,
+    "zettel": zettel,
     "changes": changes,
     "drift": drift,
 }, ensure_ascii=False, indent=1))

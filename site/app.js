@@ -22,6 +22,9 @@ const T = {
     mcpLead: "MCP-Server aus Konfiguration, Plugins, Savor und claude.ai-Connectoren.",
     autoLead: "Was ohne Robin läuft: Savor-Workflows und systemd-Units auf dem Laptop.",
     khalaLead: "Geteiltes Ideen-Repo. Ohne Agent-Datei, die README ist die einzige Autorität.",
+    zettel: "Zettel", zettelLead: "Das Warum hinter Regeln und Lehren aus Fehlern als verknüpfte Zettel aus ~/dev/kontor/zettel. Farbe nach dem nächsten Einstieg im Register, Größe nach Zahl der Links.",
+    zFilter: "Zettel durchsuchen …", zNone: "Kein Zettel passt.", zNoPath: "ohne Weg zum Register", zAll: "← Alle Zettel", zLinked: "Verknüpft", zBack: "Verweist hierher",
+    zStats: (n, e) => `${n} Zettel · ${e} Verbindungen`,
     project: "Projekt", agentFile: "Agent-Datei", lines: "Zeilen", nightReview: "Nacht-Review", sessions30: "Sessions 30 T.",
     when: "Wann", what: "Was", where: "Wo", source: "Quelle", provides: "Bringt mit", uses: "Nutzung", updated: "Aktualisiert", state: "Status", lastRun: "Zuletzt",
     on: "an", off: "aus", paused: "pausiert", never: "noch nie", nightly: "nachts", none: "keine", yes: "ja", no: "nein",
@@ -78,6 +81,9 @@ const T = {
     mcpLead: "MCP servers from configuration, plugins, Savor and claude.ai connectors.",
     autoLead: "What runs without Robin: Savor workflows and systemd units on the laptop.",
     khalaLead: "Shared idea repository. No agent file, the README is the only authority.",
+    zettel: "Notes", zettelLead: "The why behind rules and lessons from mistakes, as linked notes from ~/dev/kontor/zettel. Colour by the nearest register entry, size by number of links.",
+    zFilter: "Search notes …", zNone: "No note matches.", zNoPath: "no path to the register", zAll: "← All notes", zLinked: "Linked", zBack: "Links here",
+    zStats: (n, e) => `${n} notes · ${e} links`,
     project: "Project", agentFile: "Agent file", lines: "Lines", nightReview: "Nightly review", sessions30: "Sessions 30 d",
     when: "When", what: "What", where: "Where", source: "Source", provides: "Provides", uses: "Usage", updated: "Updated", state: "State", lastRun: "Last run",
     on: "on", off: "off", paused: "paused", never: "never", nightly: "nightly", none: "none", yes: "yes", no: "no",
@@ -148,14 +154,16 @@ function systemdWhen(a, short) {
 
 const secs = () => [["overview", t("overview"), ""], ["agents", t("agents"), S.agents.length], ["projects", t("projects"), S.projects.length],
   ["skills", t("skills"), S.skills.length], ["rules", t("rules"), S.rules.length], ["hooks", t("hooks"), S.hooks.length],
-  ["plugins", t("plugins"), S.plugins.length], ["mcp", t("mcpNav"), S.mcp.length], ["auto", t("auto"), S.automations.length], ["khala", "Khala", S.khala.ideas], ["map", t("map"), ""]];
+  ["plugins", t("plugins"), S.plugins.length], ["mcp", t("mcpNav"), S.mcp.length], ["auto", t("auto"), S.automations.length], ["khala", "Khala", S.khala.ideas], ["zettel", t("zettel"), S.zettel.notes.length], ["map", t("map"), ""]];
 
 function show() {
-  const id = (location.hash || "#overview").slice(1);
+  const id = (location.hash || "#overview").slice(1).split("/")[0];
   document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.id === "s-" + id));
   document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("active", a.dataset.id === id));
+  document.querySelector("#nav a.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   $("q").value = ""; resetSearch(); closeDrawer(); scrollTo(0, 0);
   if (id === "map") requestAnimationFrame(() => mreset());
+  if (id === "zettel") requestAnimationFrame(() => { zfit(); zopen(location.hash.split("/")[1]); });
 }
 
 function openDrawer(html) {
@@ -229,6 +237,13 @@ function render() {
   $("khala").innerHTML = `<div class="card kpi"><b>${S.khala.ideas}</b><span class="muted">${t("ideas")}</span></div><div class="card kpi"><b>${S.khala.contributors.length}</b><span class="muted">${esc(S.khala.contributors.join(", "))}</span></div>
     <div class="card"><span class="muted">${t("latest")}</span><div>${esc(S.khala.recent[0]?.date)} · ${esc(S.khala.recent[0]?.author)}</div><div class="muted">${esc(S.khala.recent[0]?.subject)}</div></div>`;
   $("khalaRecent").innerHTML = S.khala.recent.map(c => `<div class="hint"><span class="muted" style="min-width:90px">${esc(c.date)}</span><div><b>${esc(c.author)}</b> ${esc(c.subject)}</div></div>`).join("");
+
+  if (!Z) zbuild();
+  $("zstats").textContent = t("zStats")(Z.notes.length, Z.edges.length);
+  $("zside").innerHTML = `<div class="zhead"><input id="zq" type="search" placeholder="${t("zFilter")}" value="${esc(zq)}">
+    <div class="zlegend">${Z.roots.map((r, i) => `<span data-id="${r.id}"><i class="zdot" style="background:${ZCOL[i % ZCOL.length]}"></i>${esc(r.label)}</span>`).join("")}
+    <span><i class="zdot" style="background:${ZGRAY}"></i>${t("zNoPath")}</span></div></div><div id="zbody"></div>`;
+  $("zq").addEventListener("input", e => { zq = e.target.value; zopen(null); });
 
   buildMap();
   show();
@@ -328,19 +343,172 @@ function mreset() {
     <p class="muted" style="margin:14px 0 0">${t("tapHint")}</p>`;
 }
 
+// ---------- zettel ----------
+
+const ZCOL = ["#46BFE0", "#6CCF8E", "#FB8C45", "#C39BF2", "#F2545B", "#8E92F8"], ZGRAY = "#5E5E66", NS = "http://www.w3.org/2000/svg";
+let Z = null, zsel = null, zq = "", zdrag = null, zpan = null, zmoved = false, zheat = 0, zrunning = false;
+const zoom = { x: 0, y: 0, k: 1 };
+const zcolor = n => n.c === undefined ? ZGRAY : ZCOL[n.c % ZCOL.length];
+
+function zbuild() {
+  const notes = S.zettel.notes, by = Object.fromEntries(notes.map(n => [n.id, n])), edges = [];
+  notes.forEach(n => { n.nb = new Set(); n.back = []; });
+  notes.forEach(n => n.links.forEach(([to, why]) => {
+    if (!by[to]) return;
+    by[to].back.push([n.id, why]); n.nb.add(to); by[to].nb.add(n.id);
+    if (!edges.some(e => (e.s === to && e.t === n.id) || (e.s === n.id && e.t === to))) edges.push({ s: n.id, t: to });
+  }));
+  // colour each note by its nearest register entry, breadth-first over links
+  const roots = S.zettel.register.filter(r => by[r.id]);
+  let front = roots.map((r, i) => (by[r.id].c = i, r.id));
+  while (front.length) {
+    const next = [];
+    front.forEach(id => by[id].nb.forEach(m => { if (by[m].c === undefined) { by[m].c = by[id].c; next.push(m); } }));
+    front = next;
+  }
+  Z = { notes, by, edges, roots, width: innerWidth };
+  notes.forEach((n, i) => { const a = i / notes.length * 2 * Math.PI; n.x = Math.cos(a) * 200; n.y = Math.sin(a) * 200; n.vx = n.vy = 0; n.r = 5 + Math.sqrt(n.nb.size) * 3; });
+  for (let k = 0; k < 400; k++) ztick(1 - k / 400);
+  Z.lines = edges.map(() => { const l = document.createElementNS(NS, "line"); l.setAttribute("class", "zedge"); $("zedges").append(l); return l; });
+  notes.forEach(n => {
+    const g = document.createElementNS(NS, "g"), c = document.createElementNS(NS, "circle"), tx = document.createElementNS(NS, "text"), tip = document.createElementNS(NS, "title");
+    g.setAttribute("class", "znode"); c.setAttribute("r", n.r); c.setAttribute("fill", zcolor(n));
+    const hit = document.createElementNS(NS, "circle"); hit.setAttribute("class", "zhit"); hit.setAttribute("r", Math.max(n.r, 14));
+    tx.setAttribute("x", n.r + 4); tx.setAttribute("y", 4); const plain = n.title.replace(/`/g, "");
+    tx.textContent = plain.length > 42 ? plain.slice(0, 40) + " …" : plain; tip.textContent = plain;
+    g.append(hit, c, tx, tip); $("znodes").append(g); n.el = g;
+    g.addEventListener("pointerdown", ev => { ev.stopPropagation(); zdrag = n; zmoved = false; Z.start = [ev.clientX, ev.clientY]; });
+    g.addEventListener("pointerenter", () => zfocus(n.id));
+    g.addEventListener("pointerleave", () => zfocus(zsel));
+    g.addEventListener("click", () => { if (!zmoved) zopen(n.id); });
+  });
+  zdraw();
+  const svg = $("zsvg");
+  // two fingers on the graph pinch-zoom around their midpoint
+  const touches = new Map(), mid = () => { const [a, b] = [...touches.values()], r = svg.getBoundingClientRect();
+    return { x: (a[0] + b[0]) / 2 - r.left, y: (a[1] + b[1]) / 2 - r.top, d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1 }; };
+  let pinch = null;
+  svg.addEventListener("pointerdown", ev => {
+    touches.set(ev.pointerId, [ev.clientX, ev.clientY]);
+    if (touches.size === 2) { const m = mid(); pinch = { d: m.d, k: zoom.k, gx: (m.x - zoom.x) / zoom.k, gy: (m.y - zoom.y) / zoom.k }; zpan = null; zmoved = true; return; }
+    zpan = { x: ev.clientX - zoom.x, y: ev.clientY - zoom.y }; zmoved = false; Z.start = [ev.clientX, ev.clientY]; svg.classList.add("dragging");
+  });
+  addEventListener("pointercancel", ev => { touches.delete(ev.pointerId); pinch = zdrag = zpan = null; svg.classList.remove("dragging"); });
+  addEventListener("pointermove", ev => {
+    if (touches.has(ev.pointerId)) touches.set(ev.pointerId, [ev.clientX, ev.clientY]);
+    if (pinch && touches.size === 2) { const m = mid(); zoom.k = Math.max(0.3, Math.min(4, pinch.k * m.d / pinch.d)); zoom.x = m.x - pinch.gx * zoom.k; zoom.y = m.y - pinch.gy * zoom.k; return zapply(); }
+    if (!zdrag && !zpan) return;
+    zmoved ||= Math.hypot(ev.clientX - Z.start[0], ev.clientY - Z.start[1]) > 4;
+    if (!zmoved) return;
+    if (zdrag) { const r = svg.getBoundingClientRect(); zdrag.x = (ev.clientX - r.left - zoom.x) / zoom.k; zdrag.y = (ev.clientY - r.top - zoom.y) / zoom.k; zheat = 0.3; zrun(); }
+    else { zoom.x = ev.clientX - zpan.x; zoom.y = ev.clientY - zpan.y; zapply(); }
+  });
+  addEventListener("pointerup", ev => {
+    touches.delete(ev.pointerId);
+    if (touches.size < 2) pinch = null;
+    if (zpan && !zmoved) zopen(null);
+    zdrag = zpan = null; svg.classList.remove("dragging");
+  });
+  svg.addEventListener("wheel", ev => {
+    ev.preventDefault();
+    const r = svg.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top, k = Math.max(0.3, Math.min(4, zoom.k * Math.exp(-ev.deltaY * 0.0015)));
+    zoom.x = mx - (mx - zoom.x) * k / zoom.k; zoom.y = my - (my - zoom.y) * k / zoom.k; zoom.k = k; zapply();
+  }, { passive: false });
+  $("zside").addEventListener("click", ev => {
+    const el = ev.target.closest("[data-id]");
+    if (!el) return;
+    zopen(el.dataset.id);
+  });
+}
+function ztick(alpha) {
+  const notes = Z.notes;
+  for (let i = 0; i < notes.length; i++) for (let j = i + 1; j < notes.length; j++) {
+    const a = notes[i], b = notes[j]; let dx = b.x - a.x, dy = b.y - a.y; const d2 = dx * dx + dy * dy || 1, f = 5000 / d2 * alpha, d = Math.sqrt(d2);
+    dx /= d; dy /= d; a.vx -= dx * f; a.vy -= dy * f; b.vx += dx * f; b.vy += dy * f;
+  }
+  Z.edges.forEach(e => {
+    const a = Z.by[e.s], b = Z.by[e.t], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, f = (d - 110) * 0.03 * alpha;
+    a.vx += dx / d * f; a.vy += dy / d * f; b.vx -= dx / d * f; b.vy -= dy / d * f;
+  });
+  notes.forEach(n => { n.vx -= n.x * 0.006 * alpha; n.vy -= n.y * 0.006 * alpha; if (n !== zdrag) { n.x += n.vx; n.y += n.vy; } n.vx *= 0.6; n.vy *= 0.6; });
+}
+function zdraw() {
+  Z.edges.forEach((e, i) => { const a = Z.by[e.s], b = Z.by[e.t], l = Z.lines[i];
+    l.setAttribute("x1", a.x); l.setAttribute("y1", a.y); l.setAttribute("x2", b.x); l.setAttribute("y2", b.y); });
+  Z.notes.forEach(n => n.el.setAttribute("transform", `translate(${n.x},${n.y})`));
+}
+function zrun() {
+  if (zrunning) return;
+  zrunning = true;
+  requestAnimationFrame(function step() { ztick(zheat); zdraw(); zheat *= 0.95; if (zheat > 0.01 || zdrag) requestAnimationFrame(step); else zrunning = false; });
+}
+function zfit() {
+  const w = $("zsvg").clientWidth, h = $("zsvg").clientHeight, xs = Z.notes.map(n => n.x), ys = Z.notes.map(n => n.y);
+  if (!w) return;
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  zoom.k = Math.min(w / (maxX - minX + (w < 500 ? 40 : 260)), h / (maxY - minY + 80), 1.4);
+  zoom.x = w / 2 - (minX + maxX) / 2 * zoom.k - (w < 500 ? 0 : 40) * zoom.k; zoom.y = h / 2 - (minY + maxY) / 2 * zoom.k; zapply();
+}
+function zapply() {
+  $("zview").setAttribute("transform", `translate(${zoom.x},${zoom.y}) scale(${zoom.k})`);
+  $("znodes").style.fontSize = 12 / Math.max(zoom.k, 0.6) + "px";
+  zfocus(zsel);
+}
+function zfocus(id) {
+  const n = id && Z.by[id], term = zq.toLowerCase().trim();
+  Z.notes.forEach(m => {
+    m.el.classList.toggle("dim", n ? m !== n && !n.nb.has(m.id) : !!term && !m.hit);
+    m.el.classList.toggle("sel", m.id === zsel);
+    m.el.querySelector("text").style.display = (n ? m === n || n.nb.has(m.id) : m.nb.size >= 8 || zoom.k > 1.4) ? "" : "none";
+  });
+  Z.edges.forEach((e, i) => { const hit = n && (e.s === id || e.t === id); Z.lines[i].classList.toggle("on", !!hit); Z.lines[i].classList.toggle("dim", !!n && !hit); });
+}
+const zinline = s => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+  .replace(/\[([^\]]+)\]\(([0-9]{8}-[a-z0-9-]+)\.md\)/g, (m, x, id) => `<a class="z" data-id="${id}">${x}</a>`)
+  .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, (m, x, url) => `<a href="${url}" target="_blank" rel="noopener">${x}</a>`);
+const zmd = s => s.split(/\n{2,}/).map(p => p.startsWith("- ")
+  ? "<ul>" + p.split(/\n(?=- )/).map(li => "<li>" + zinline(li.slice(2)) + "</li>").join("") + "</ul>"
+  : `<p${p.startsWith("Quelle:") ? ' class="src"' : ""}>${zinline(p)}</p>`).join("");
+const zrow = ([id, why]) => { const n = Z.by[id];
+  return `<div class="zlink" data-id="${id}"><i class="zdot" style="background:${zcolor(n)}"></i><div><b>${zinline(n.title)}</b>${why ? `<small>${zinline(why)}</small>` : ""}</div></div>`; };
+function zopen(id) {
+  zsel = Z.by[id] ? id : null;
+  const term = zq.toLowerCase().trim();
+  Z.notes.forEach(n => n.hit = !term || (n.title + " " + n.body + " " + n.id).toLowerCase().includes(term));
+  zfocus(zsel);
+  const n = Z.by[zsel];
+  const hits = Z.notes.filter(m => m.hit);
+  if (!n) $("zbody").innerHTML = !hits.length ? `<p class="muted zread">${t("zNone")}</p>` : `<ul class="zlist">${hits.reverse().map(m => `<li data-id="${m.id}"><i class="zdot" style="background:${zcolor(m)}"></i>
+    <div>${zinline(m.title)}<div class="zid">${m.id}</div></div><span class="deg">${m.nb.size}</span></li>`).join("")}</ul>`;
+  else {
+    const out = n.links.filter(([to]) => Z.by[to]), inc = n.back.filter(([from]) => !n.links.some(([to]) => to === from));
+    $("zbody").innerHTML = `<div class="zread"><a class="z" data-id="">${t("zAll")}</a><h3>${zinline(n.title)}</h3>
+      <div class="zid">${n.id} · ${n.id.slice(6, 8)}.${n.id.slice(4, 6)}.${n.id.slice(0, 4)}</div>${zmd(n.body)}
+      ${out.length ? `<h4>${t("zLinked")}</h4>${out.map(zrow).join("")}` : ""}${inc.length ? `<h4>${t("zBack")}</h4>${inc.map(zrow).join("")}` : ""}</div>`;
+  }
+  $("zside").scrollTop = 0;
+  // on phones the reader sits below the graph
+  const top = $("zside").getBoundingClientRect().top;
+  if (top < 0 || (n && matchMedia("(max-width: 760px)").matches && top > innerHeight * 0.6)) $("zside").scrollIntoView({ behavior: "smooth" });
+  history.replaceState(null, "", zsel ? "#zettel/" + zsel : "#zettel");
+}
+
 // ---------- search ----------
 
 function resetSearch() { document.querySelectorAll("section tr, section .card, section .hint").forEach(el => el.style.display = ""); }
 $("q").addEventListener("input", e => {
   const q = e.target.value.toLowerCase(); resetSearch();
   if (!q) return show();
-  document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.id !== "s-overview" && s.id !== "s-map"));
+  document.querySelectorAll("section").forEach(s => s.classList.toggle("on", !["s-overview", "s-map", "s-zettel"].includes(s.id)));
   document.querySelectorAll("section:not(#s-overview) tbody tr, section:not(#s-overview) .grid2 > .card, #khalaRecent .hint")
     .forEach(el => el.style.display = el.textContent.toLowerCase().includes(q) ? "" : "none");
 });
 
 $("lang").onclick = () => { lang = lang === "de" ? "en" : "de"; localStorage.setItem("lang", lang); render(); };
 addEventListener("hashchange", show);
-addEventListener("resize", () => { if (location.hash === "#map") draw(document.querySelector(".node.sel")?.id.slice(2)); });
+addEventListener("resize", () => {
+  if (location.hash === "#map") draw(document.querySelector(".node.sel")?.id.slice(2));
+  if (Z && location.hash.startsWith("#zettel") && innerWidth !== Z.width) { Z.width = innerWidth; zfit(); }
+});
 addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
 fetch("data.json", { cache: "no-store" }).then(r => r.json()).then(d => { S = d; render(); });

@@ -71,6 +71,36 @@ svg.lines path.hl { stroke: var(--mid); stroke-width: 2; }
 .lane { margin-top: 24px; position: relative; z-index: 1; }
 .lane .row { display: flex; gap: 9px; flex-wrap: wrap; } .lane .node { flex: 1; min-width: 130px; }
 .mpanel ul { padding-left: 18px; } .mpanel li { margin: 4px 0; }
+.zwrap { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; } .zwrap > * { min-width: 0; }
+.zgraph { position: relative; padding: 0; overflow: hidden; height: calc(100vh - 230px); min-height: 420px; }
+#zsvg { width: 100%; height: 100%; cursor: grab; touch-action: none; display: block; }
+#zsvg.dragging { cursor: grabbing; }
+.zstats { position: absolute; left: 14px; bottom: 10px; font-size: 12px; pointer-events: none; }
+.zedge { stroke: rgba(255,255,255,.12); stroke-width: 1.2; }
+.zedge.on { stroke: var(--mid); stroke-width: 2; } .zedge.dim { opacity: .2; }
+.znode circle { stroke: var(--raised); stroke-width: 2; cursor: pointer; }
+.znode .zhit { fill: transparent; stroke: none; }
+.znode text { fill: var(--text); pointer-events: none; paint-order: stroke; stroke: var(--raised); stroke-width: 3px; }
+.znode.dim { opacity: .18; } .znode.sel circle { stroke: var(--text); stroke-width: 2.5; }
+.zside { padding: 0; height: calc(100vh - 230px); min-height: 420px; overflow-y: auto; }
+.zside input { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; color: var(--text); padding: 7px 10px; font: inherit; }
+.zhead { padding: 12px 14px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--raised); }
+.zlegend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+.zlegend span[data-id] { cursor: pointer; } .zlegend span[data-id]:hover { color: var(--text); }
+.zdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; flex: none; }
+.zlist { list-style: none; margin: 0; padding: 0; }
+.zlist li { display: flex; align-items: baseline; gap: 2px; padding: 9px 14px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.zlist li:hover, .zlist li.sel { background: var(--raised2); }
+.zlist li > div { flex: 1; min-width: 0; } .zlist .deg { font-size: 12px; color: var(--muted); }
+.zid { font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 11px; color: var(--muted); }
+.zread { padding: 14px 18px 28px; overflow-wrap: anywhere; }
+.zread h3 { font-size: 22px; margin: 12px 0 4px; }
+.zread h4 { margin: 22px 0 6px; font: 600 11px/1 Inter, system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.zread .src { color: var(--muted); font-size: 13px; } .zread ul { padding-left: 18px; }
+.zread code { background: var(--bg); padding: 1px 4px; border-radius: 4px; }
+.zlink { display: flex; align-items: baseline; padding: 7px 8px; margin: 0 -8px; border-radius: 8px; cursor: pointer; }
+.zlink:hover { background: var(--raised2); } .zlink small { display: block; color: var(--muted); font-size: 12.5px; }
+a.z { cursor: pointer; text-decoration: underline dotted; }
 @media (max-width: 760px) {
   .app { grid-template-columns: minmax(0, 1fr); } main, aside { min-width: 0; }
   aside { position: sticky; height: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 10px; background: var(--bg); z-index: 3; }
@@ -80,6 +110,7 @@ svg.lines path.hl { stroke: var(--mid); stroke-width: 2; }
   .kpis { grid-template-columns: repeat(3, 1fr); } .flow, .grid2, .mapwrap, .cols { grid-template-columns: 1fr; }
   .cols { gap: 14px; } svg.lines { display: none; }
   .hide-m { display: none; }
+  .zwrap { grid-template-columns: minmax(0, 1fr); } .zgraph { height: 55vh; min-height: 300px; } #zsvg { touch-action: pan-y; } .zside { height: auto; min-height: 0; overflow: visible; } .zhead { position: static; }
 }
 h3.sub { font-size: 20px; margin: 26px 0 10px; }
 .meta { display: flex; gap: 6px; flex-wrap: wrap; }
