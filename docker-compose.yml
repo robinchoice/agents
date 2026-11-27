@@ -3,7 +3,7 @@
 # agents-tailnet in /data/coolify/proxy/dynamic/tailnet-only.yaml.
 services:
   agents:
-    image: nginx:1.30.5-alpine
+    image: nginx:1.30.8-alpine
     environment:
       - SERVICE_URL_AGENTS_80
     volumes:
