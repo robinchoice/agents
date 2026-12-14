@@ -353,12 +353,13 @@ const zoom = { x: 0, y: 0, k: 1 };
 const zcolor = n => n.c === undefined ? ZGRAY : ZCOL[n.c % ZCOL.length];
 
 function zbuild() {
-  const notes = S.zettel.notes, by = Object.fromEntries(notes.map(n => [n.id, n])), edges = [];
+  const notes = S.zettel.notes, by = Object.fromEntries(notes.map(n => [n.id, n])), edges = [], pairs = new Set();
   notes.forEach(n => { n.nb = new Set(); n.back = []; });
   notes.forEach(n => n.links.forEach(([to, why]) => {
     if (!by[to]) return;
     by[to].back.push([n.id, why]); n.nb.add(to); by[to].nb.add(n.id);
-    if (!edges.some(e => (e.s === to && e.t === n.id) || (e.s === n.id && e.t === to))) edges.push({ s: n.id, t: to });
+    const pair = n.id < to ? n.id + " " + to : to + " " + n.id;
+    if (!pairs.has(pair)) { pairs.add(pair); edges.push({ s: n.id, t: to }); }
   }));
   // colour each note by its nearest register entry, breadth-first over links
   const roots = S.zettel.register.filter(r => by[r.id]);
